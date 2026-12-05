@@ -1,0 +1,90 @@
+name: Build Server (Debian 13)
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Optional GitHub Release tag to publish to (leave empty to only upload workflow artifacts)"
+        required: false
+        default: ""
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  build-server-debian13:
+    name: RustDesk Server (Debian 13 amd64)
+    runs-on: ubuntu-latest
+    container:
+      image: docker.io/library/rust:trixie
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - name: Install build and Debian packaging dependencies
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            build-essential \
+            debhelper \
+            dpkg-dev \
+            pkg-config \
+            libssl-dev \
+            zip \
+            ca-certificates
+
+      - name: Build server binaries (Debian 13)
+        working-directory: server
+        run: |
+          cargo build --release --all-features
+          strip target/release/hbbs target/release/hbbr target/release/rustdesk-utils
+          ls -lh target/release/hbbs target/release/hbbr target/release/rustdesk-utils
+          ldd target/release/hbbs
+
+      - name: Package tar.gz and Debian 13 .deb packages
+        working-directory: server
+        run: |
+          mkdir -p ../dist-server
+          tar -czvf ../dist-server/rustdesk-server-debian13-amd64.tar.gz \
+            -C target/release hbbs hbbr rustdesk-utils
+
+          mkdir -p debian-build/amd64/bin
+          cp target/release/hbbs target/release/hbbr target/release/rustdesk-utils debian-build/amd64/bin/
+          chmod a+x debian-build/amd64/bin/*
+          cp -r debian systemd debian-build/amd64/
+          sed 's/{{ ARCH }}/amd64/' debian/control.tpl > debian-build/amd64/debian/control
+          (cd debian-build/amd64 && dpkg-buildpackage -us -uc -b)
+          cp debian-build/rustdesk-server-*_amd64.deb ../dist-server/
+
+          cd ../dist-server
+          sha256sum * > SHA256SUMS-server-debian13.txt
+          cat SHA256SUMS-server-debian13.txt
+
+      - name: Attest build provenance
+        continue-on-error: true
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            dist-server/rustdesk-server-debian13-amd64.tar.gz
+            dist-server/rustdesk-server-*_amd64.deb
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: rustdesk-server-debian13-amd64
+          path: dist-server/
+
+      - name: Publish to GitHub Release
+        if: github.ref_type == 'tag' || inputs.release_tag != ''
+        uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
+        with:
+          tag_name: ${{ inputs.release_tag || github.ref_name }}
+          files: |
+            dist-server/rustdesk-server-debian13-amd64.tar.gz
+            dist-server/rustdesk-server-*_amd64.deb
+            dist-server/SHA256SUMS-server-debian13.txt
