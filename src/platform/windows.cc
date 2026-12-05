@@ -36,14 +36,8 @@ extern "C" uint32_t get_session_user_info(PWSTR bufin, uint32_t nin, uint32_t id
 
 void flog(char const *fmt, ...)
 {
-    FILE *h = fopen("C:\\Windows\\temp\\test_rustdesk.log", "at");
-    if (!h)
-        return;
-    va_list arg;
-    va_start(arg, fmt);
-    vfprintf(h, fmt, arg);
-    va_end(arg);
-    fclose(h);
+    // Logging disabled
+    (void)fmt;
 }
 
 static BOOL GetProcessUserName(DWORD processID, LPWSTR outUserName, DWORD inUserNameSize)

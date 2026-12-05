@@ -425,63 +425,9 @@ pub fn is_domain_port_str(id: &str) -> bool {
 }
 
 pub fn init_log(_is_async: bool, _name: &str) -> Option<flexi_logger::LoggerHandle> {
-    static INIT: std::sync::Once = std::sync::Once::new();
-    #[allow(unused_mut)]
-    let mut logger_holder: Option<flexi_logger::LoggerHandle> = None;
-    INIT.call_once(|| {
-        // webrtc-rs reports the racing design's normal outcome at warn: cancelling the transport
-        // that lost closes every gathered candidate one line at a time, and trickle means the
-        // agent always checks before it holds a pair. Both read as faults beside a connection
-        // that succeeded. agent_gather keeps its warn level - a STUN server it could not reach
-        // is the one upstream signal that explains a session which never connected.
-        #[cfg(debug_assertions)]
-        {
-            use env_logger::*;
-            init_from_env(Env::default().filter_or(DEFAULT_FILTER_ENV, "info,reqwest=warn,hyper_util=warn,rustls=warn,webrtc-sctp=warn,webrtc=warn,webrtc_ice::agent::agent_internal=error,webrtc::peer_connection=error,smithay_client_toolkit=warn"));
-        }
-        #[cfg(not(debug_assertions))]
-        {
-            // https://docs.rs/flexi_logger/latest/flexi_logger/error_info/index.html#write
-            // though async logger more efficient, but it also causes more problems, disable it for now
-            let mut path = config::Config::log_path();
-            #[cfg(target_os = "android")]
-            if !config::Config::get_home().exists() {
-                return;
-            }
-            if !_name.is_empty() {
-                path.push(_name);
-            }
-            use flexi_logger::*;
-            if let Ok(x) = Logger::try_with_env_or_str("debug,reqwest=warn,hyper_util=warn,rustls=warn,webrtc-sctp=warn,webrtc=warn,webrtc_ice::agent::agent_internal=error,webrtc::peer_connection=error,smithay_client_toolkit=warn") {
-                logger_holder = x
-                    .log_to_file(FileSpec::default().directory(path))
-                    .write_mode(if _is_async {
-                        WriteMode::Async
-                    } else {
-                        WriteMode::Direct
-                    })
-                    .format(opt_format)
-                    .rotate(
-                        // Size as well as age: rotating only daily lets one day's file grow
-                        // without limit, so whoever can drive a hot log site — a peer sending
-                        // malformed packets, a socket erroring in a retry loop — decides how
-                        // much disk this uses. Bounding it here covers every call site at once.
-                        Criterion::AgeOrSize(Age::Day, 16 * 1024 * 1024),
-                        Naming::Timestamps,
-                        // 90 files is ~90 days for any machine that stays under the
-                        // size criterion — i.e. every ordinary install, on every platform this
-                        // ships to. Raising it to protect the flood case would have bought little
-                        // (a count cannot outrun a flood; only the rate limits at the log sites
-                        // can) at the price of multiplying steady-state retention and disk for
-                        // everyone.
-                        Cleanup::KeepLogFiles(90),
-                    )
-                    .start()
-                    .ok();
-            }
-        }
-    });
-    logger_holder
+    // Logging disabled
+    log::set_max_level(log::LevelFilter::Off);
+    None
 }
 
 #[derive(Debug, Default, Deserialize, Serialize)]

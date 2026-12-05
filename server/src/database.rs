@@ -19,7 +19,7 @@ impl deadpool::managed::Manager for DbPool {
     type Error = SqlxError;
     async fn create(&self) -> Result<SqliteConnection, SqlxError> {
         let mut opt = SqliteConnectOptions::from_str(&self.url).unwrap();
-        opt.log_statements(log::LevelFilter::Debug);
+        opt.log_statements(log::LevelFilter::Off);
         SqliteConnection::connect_with(&opt).await
     }
     async fn recycle(
