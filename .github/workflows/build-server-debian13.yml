@@ -40,6 +40,8 @@ jobs:
 
       - name: Build server binaries (Debian 13)
         working-directory: server
+        env:
+          DATABASE_URL: sqlite://./db_v2.sqlite3
         run: |
           cargo build --release --all-features
           strip target/release/hbbs target/release/hbbr target/release/rustdesk-utils
